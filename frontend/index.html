@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>CustomerManager</title>
+<link rel="stylesheet" href="index.css">
+</head>
+</head>
+<body>
+
+<nav>
+  <div class="nav-brand">CustomerManager</div>
+  <div class="nav-links">
+    <button id="tab-customers" class="active" onclick="showPage('customers')">Customers</button>
+    <button id="tab-stats"                    onclick="showPage('stats')">Stats</button>
+  </div>
+</nav>
+
+<div id="toast"></div>
+
+<main>
+
+  <!-- ═══════════════ CUSTOMERS PAGE ═══════════════ -->
+  <div id="page-customers">
+    <div class="page-header">
+      <div>
+        <h1 style="display:inline">Customers</h1>
+        <span class="record-count" id="total-label"></span>
+      </div>
+      <button class="btn btn-primary" onclick="openModal()">+ New Customer</button>
+    </div>
+
+    <div class="filters">
+      <input id="search" placeholder="Search by name (min 2 chars)…" oninput="onSearch()" />
+      <select id="filter-country" onchange="reload()">
+        <option value="">All countries</option>
+        <option>United States</option><option>Canada</option>
+        <option>United Kingdom</option><option>Australia</option>
+        <option>Germany</option><option>France</option>
+        <option>Netherlands</option><option>Sweden</option><option>Norway</option>
+      </select>
+      <select id="filter-status" onchange="reload()">
+        <option value="">All statuses</option>
+        <option value="true">Active</option>
+        <option value="false">Inactive</option>
+      </select>
+      <button class="btn btn-ghost" id="clear-btn" onclick="clearFilters()" style="display:none">✕ Clear</button>
+    </div>
+
+    <div id="bulk-bar" class="bulk-bar hidden">
+      <span id="bulk-count"></span>
+      <button class="btn btn-danger btn-sm" id="bulk-btn" onclick="bulkDeactivate()">Deactivate Selected</button>
+    </div>
+
+    <div class="table-wrap">
+      <div class="overlay hidden" id="loading"><div class="spinner"></div></div>
+      <table>
+        <thead>
+          <tr>
+            <th class="col-check"><input type="checkbox" id="check-all" onchange="toggleAll()" /></th>
+            <th class="sortable" onclick="setSort('firstName')">Name <span id="sort-firstName"></span></th>
+            <th class="sortable" onclick="setSort('email')">Email <span id="sort-email"></span></th>
+            <th class="sortable" onclick="setSort('city')">City <span id="sort-city"></span></th>
+            <th>Country</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+
+    <div class="pagination" id="pagination"></div>
+  </div>
+
+  <!-- ═══════════════ STATS PAGE ═══════════════ -->
+  <div id="page-stats" class="hidden">
+    <div class="page-header">
+      <h1>Stats Dashboard</h1>
+      <button class="btn btn-ghost" onclick="loadStats()">↻ Refresh</button>
+    </div>
+    <div class="cards" id="stat-cards"></div>
+    <div class="section">
+      <h2>Top 5 Cities by Customer Count</h2>
+      <div id="city-chart"></div>
+    </div>
+  </div>
+
+</main>
+
+<!-- ═══════════════ MODAL ═══════════════ -->
+<div class="backdrop hidden" id="modal-backdrop" onclick="closeModal()">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div class="modal-head">
+      <h2 id="modal-title">New Customer</h2>
+      <button class="icon-btn" onclick="closeModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="row2">
+        <div class="field">
+          <label>First Name *</label>
+          <input id="f-firstName" placeholder="First name" />
+          <span class="field-err hidden" id="e-firstName">Min 2 characters.</span>
+        </div>
+        <div class="field">
+          <label>Last Name *</label>
+          <input id="f-lastName" placeholder="Last name" />
+          <span class="field-err hidden" id="e-lastName">Min 2 characters.</span>
+        </div>
+      </div>
+      <div class="field">
+        <label>Email *</label>
+        <input id="f-email" type="email" placeholder="email@example.com" />
+        <span class="field-err hidden" id="e-email">Valid email required.</span>
+      </div>
+      <div class="row2">
+        <div class="field">
+          <label>Phone</label>
+          <input id="f-phone" placeholder="+1-555-000-0000" />
+        </div>
+        <div class="field">
+          <label>City *</label>
+          <input id="f-city" placeholder="City" />
+          <span class="field-err hidden" id="e-city">Required.</span>
+        </div>
+      </div>
+      <div class="row2">
+        <div class="field">
+          <label>Country *</label>
+          <input id="f-country" placeholder="Country" />
+          <span class="field-err hidden" id="e-country">Required.</span>
+        </div>
+        <div class="field" id="status-field" style="display:none">
+          <label>Status</label>
+          <select id="f-isActive">
+            <option value="true">Active</option>
+            <option value="false">Inactive</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+        <button class="btn btn-primary" id="save-btn" onclick="saveCustomer()">Save</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+const API = 'http://localhost:3000/api/customers';
+
+// ── State ─────────────────────────────────────────────────────
+let page = 1, pageSize = 20, totalPages = 0;
+let sortBy = 'id', sortDir = 'asc';
+let searchTimer = null;
+let editingId = null;
+const selected = new Set();
+
+// ── Page switching ────────────────────────────────────────────
+window.showPage = (name) => {
+  document.getElementById('page-customers').classList.toggle('hidden', name !== 'customers');
+  document.getElementById('page-stats').classList.toggle('hidden', name !== 'stats');
+  document.getElementById('tab-customers').classList.toggle('active', name === 'customers');
+  document.getElementById('tab-stats').classList.toggle('active', name === 'stats');
+  if (name === 'stats') loadStats();
+};
+
+// ── Customers ─────────────────────────────────────────────────
+window.reload = () => { page = 1; loadCustomers(); };
+
+window.onSearch = () => {
+  clearTimeout(searchTimer);
+  const val = document.getElementById('search').value;
+  document.getElementById('clear-btn').style.display = val ? '' : 'none';
+  searchTimer = setTimeout(() => { page = 1; loadCustomers(); }, 300);
+};
+
+window.clearFilters = () => {
+  document.getElementById('search').value = '';
+  document.getElementById('filter-country').value = '';
+  document.getElementById('filter-status').value = '';
+  document.getElementById('clear-btn').style.display = 'none';
+  reload();
+};
+
+window.setSort = (col) => {
+  if (sortBy === col) sortDir = sortDir === 'asc' ? 'desc' : 'asc';
+  else { sortBy = col; sortDir = 'asc'; }
+  loadCustomers();
+};
+
+async function loadCustomers() {
+  document.getElementById('loading').classList.remove('hidden');
+  selected.clear(); updateBulkBar();
+
+  const name    = document.getElementById('search').value.trim();
+  const country = document.getElementById('filter-country').value;
+  const status  = document.getElementById('filter-status').value;
+
+  const p = new URLSearchParams({
+    pageNumber: page, pageSize,
+    sortBy, sortDir,
+    ...(name.length >= 2 && { name }),
+    ...(country && { country }),
+    ...(status  && { isActive: status }),
+  });
+
+  try {
+    const r = await fetch(`${API}?${p}`);
+    const d = await r.json();
+    totalPages = d.totalPages;
+    document.getElementById('total-label').textContent = `${d.totalCount.toLocaleString()} records`;
+    renderTable(d.items);
+    renderPagination(d.totalCount);
+  } catch { toast('Failed to load customers.', 'err'); }
+
+  document.getElementById('loading').classList.add('hidden');
+}
+
+function renderTable(rows) {
+  const icons = { asc: ' ↑', desc: ' ↓', none: ' ↕' };
+  ['firstName','email','city'].forEach(col => {
+    document.getElementById(`sort-${col}`).textContent =
+      sortBy === col ? icons[sortDir] : icons.none;
+  });
+
+  const tbody = document.getElementById('tbody');
+  if (!rows.length) { tbody.innerHTML = `<tr><td colspan="7" class="empty">No customers found.</td></tr>`; return; }
+
+  tbody.innerHTML = rows.map(c => `
+    <tr class="${c.isActive ? '' : 'inactive'}" data-id="${c.id}">
+      <td class="col-check">
+        <input type="checkbox" ${selected.has(c.id) ? 'checked' : ''} onchange="toggleRow(${c.id},this)" />
+      </td>
+      <td><button class="link-btn" onclick="openModal(${c.id})">${esc(c.firstName)} ${esc(c.lastName)}</button></td>
+      <td>${esc(c.email)}</td>
+      <td>${esc(c.city)}</td>
+      <td>${esc(c.country)}</td>
+      <td><span class="badge ${c.isActive ? 'on' : 'off'}">${c.isActive ? 'Active' : 'Inactive'}</span></td>
+      <td>
+        <button class="icon-btn" title="Edit" onclick="openModal(${c.id})">✏️</button>
+        ${c.isActive ? `<button class="icon-btn" title="Deactivate" onclick="softDelete(${c.id})">🗑️</button>` : ''}
+      </td>
+    </tr>`).join('');
+}
+
+function renderPagination(total) {
+  const el = document.getElementById('pagination');
+  if (totalPages <= 1) { el.innerHTML = ''; return; }
+
+  const pages = [];
+  for (let i = Math.max(1, page-2); i <= Math.min(totalPages, page+2); i++) pages.push(i);
+
+  el.innerHTML = `
+    <button class="btn btn-ghost btn-sm" onclick="goTo(1)"    ${page===1?'disabled':''}>«</button>
+    <button class="btn btn-ghost btn-sm" onclick="goTo(${page-1})" ${page===1?'disabled':''}>‹</button>
+    ${pages.map(p => `<button class="btn btn-sm ${p===page?'btn-primary':'btn-ghost'}" onclick="goTo(${p})">${p}</button>`).join('')}
+    <button class="btn btn-ghost btn-sm" onclick="goTo(${page+1})" ${page===totalPages?'disabled':''}>›</button>
+    <button class="btn btn-ghost btn-sm" onclick="goTo(${totalPages})" ${page===totalPages?'disabled':''}>»</button>
+    <span class="info">Page ${page} of ${totalPages} · ${total.toLocaleString()} records</span>`;
+}
+
+window.goTo = (p) => { page = p; loadCustomers(); };
+
+window.toggleAll = () => {
+  const checked = document.getElementById('check-all').checked;
+  document.querySelectorAll('#tbody input[type=checkbox]').forEach(cb => {
+    const id = parseInt(cb.closest('tr').dataset.id);
+    cb.checked = checked;
+    if (checked) selected.add(id); else selected.delete(id);
+  });
+  updateBulkBar();
+};
+
+window.toggleRow = (id, cb) => {
+  if (cb.checked) selected.add(id); else selected.delete(id);
+  updateBulkBar();
+};
+
+function updateBulkBar() {
+  const bar = document.getElementById('bulk-bar');
+  if (selected.size > 0) {
+    bar.classList.remove('hidden');
+    document.getElementById('bulk-count').textContent = `${selected.size} selected`;
+  } else {
+    bar.classList.add('hidden');
+  }
+}
+
+window.softDelete = async (id) => {
+  if (!confirm('Deactivate this customer?')) return;
+  const r = await fetch(`${API}/${id}`, { method: 'DELETE' });
+  if (r.status === 204) { toast('Customer deactivated.', 'ok'); loadCustomers(); }
+  else toast('Delete failed.', 'err');
+};
+
+window.bulkDeactivate = async () => {
+  const ids = [...selected];
+  if (!confirm(`Deactivate ${ids.length} customers?`)) return;
+  document.getElementById('bulk-btn').textContent = 'Deactivating…';
+  const r = await fetch(`${API}/bulk-deactivate`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ids }),
+  });
+  document.getElementById('bulk-btn').textContent = 'Deactivate Selected';
+  if (r.ok) {
+    const d = await r.json();
+    toast(`${d.updatedCount} customers deactivated.`, 'ok');
+    loadCustomers();
+  } else toast('Bulk deactivate failed.', 'err');
+};
+
+// ── Modal ─────────────────────────────────────────────────────
+window.openModal = async (id = null) => {
+  editingId = id;
+  clearForm();
+  document.getElementById('modal-title').textContent = id ? 'Edit Customer' : 'New Customer';
+  document.getElementById('status-field').style.display = id ? '' : 'none';
+
+  if (id) {
+    const r = await fetch(`${API}/${id}`);
+    const c = await r.json();
+    setField('firstName', c.firstName);
+    setField('lastName',  c.lastName);
+    setField('email',     c.email);
+    setField('phone',     c.phone ?? '');
+    setField('city',      c.city);
+    setField('country',   c.country);
+    document.getElementById('f-isActive').value = String(c.isActive);
+  }
+
+  document.getElementById('modal-backdrop').classList.remove('hidden');
+  document.getElementById('f-firstName').focus();
+};
+
+window.closeModal = () => {
+  document.getElementById('modal-backdrop').classList.add('hidden');
+  editingId = null;
+};
+
+window.saveCustomer = async () => {
+  if (!validate()) return;
+
+  const btn = document.getElementById('save-btn');
+  btn.textContent = 'Saving…'; btn.disabled = true;
+
+  const body = {
+    firstName: gv('firstName'), lastName: gv('lastName'),
+    email:     gv('email'),     phone:    gv('phone') || null,
+    city:      gv('city'),      country:  gv('country'),
+    ...(editingId ? { isActive: document.getElementById('f-isActive').value === 'true' } : {}),
+  };
+
+  const r = await fetch(editingId ? `${API}/${editingId}` : API, {
+    method: editingId ? 'PUT' : 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+
+  btn.textContent = 'Save'; btn.disabled = false;
+
+  if (r.ok) {
+    toast(editingId ? 'Customer updated.' : 'Customer created.', 'ok');
+    closeModal(); loadCustomers();
+  } else {
+    const d = await r.json();
+    toast(d.message ?? 'Save failed.', 'err');
+  }
+};
+
+function validate() {
+  let ok = true;
+  const checks = [
+    ['firstName', v => v.trim().length >= 2],
+    ['lastName',  v => v.trim().length >= 2],
+    ['email',     v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)],
+    ['city',      v => v.trim().length > 0],
+    ['country',   v => v.trim().length > 0],
+  ];
+  checks.forEach(([f, fn]) => {
+    const valid = fn(gv(f));
+    document.getElementById(`e-${f}`).classList.toggle('hidden', valid);
+    if (!valid) ok = false;
+  });
+  return ok;
+}
+
+const gv = id => document.getElementById(`f-${id}`).value;
+const setField = (id, v) => { document.getElementById(`f-${id}`).value = v; };
+function clearForm() {
+  ['firstName','lastName','email','phone','city','country'].forEach(id => setField(id, ''));
+  ['firstName','lastName','email','city','country'].forEach(id =>
+    document.getElementById(`e-${id}`).classList.add('hidden'));
+}
+
+// ── Stats ─────────────────────────────────────────────────────
+window.loadStats = async () => {
+  try {
+    const r = await fetch(`${API}/stats`);
+    const d = await r.json();
+
+    document.getElementById('stat-cards').innerHTML = `
+      <div class="card blue">
+        <div class="card-label">Total Customers</div>
+        <div class="card-value">${d.totalCount.toLocaleString()}</div>
+      </div>
+      <div class="card green">
+        <div class="card-label">Active</div>
+        <div class="card-value">${d.activeCount.toLocaleString()}</div>
+        <div class="card-sub">${(d.activeCount/d.totalCount*100).toFixed(1)}% of total</div>
+      </div>
+      <div class="card slate">
+        <div class="card-label">Inactive</div>
+        <div class="card-value">${d.inactiveCount.toLocaleString()}</div>
+        <div class="card-sub">${(d.inactiveCount/d.totalCount*100).toFixed(1)}% of total</div>
+      </div>`;
+
+    const max = Math.max(...d.topCities.map(c => c.count));
+    document.getElementById('city-chart').innerHTML = d.topCities.map((c, i) => `
+      <div class="city-row">
+        <div class="city-rank">${i+1}</div>
+        <div class="city-name">${esc(c.city)}</div>
+        <div class="bar-track"><div class="bar-fill" style="width:${(c.count/max*100).toFixed(1)}%"></div></div>
+        <div class="city-count">${c.count.toLocaleString()}</div>
+      </div>`).join('');
+  } catch { toast('Failed to load stats.', 'err'); }
+};
+
+// ── Toast ─────────────────────────────────────────────────────
+let toastTimer;
+window.toast = (msg, type) => {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = `show ${type}`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
+};
+
+// ── Utils ─────────────────────────────────────────────────────
+function esc(s) {
+  return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// ── Boot ──────────────────────────────────────────────────────
+loadCustomers();
+</script>
+</body>
+</html>
