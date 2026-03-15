@@ -59,30 +59,3 @@ in your browser (or drag/drop into browser). The UI connects to `http://localhos
 npx serve frontend
 # opens http://localhost:3000
 ```
-
----
-
-## API endpoints
-
-| Method | Route                            | Description                          |
-|--------|----------------------------------|--------------------------------------|
-| GET    | `/api/customers`                 | Paginated list, filtering, sorting   |
-| GET    | `/api/customers/stats`           | Totals + top 5 cities                |
-| GET    | `/api/customers/:id`             | Single customer                      |
-| POST   | `/api/customers`                 | Create customer                      |
-| PUT    | `/api/customers/:id`             | Update customer                      |
-| DELETE | `/api/customers/:id`             | Soft delete (is_active = 0)          |
-| POST   | `/api/customers/bulk-deactivate` | Bulk deactivate up to 1000 IDs       |
-
-### Filter params for GET /api/customers
-
-| Param       | Example          | Notes               |
-|-------------|------------------|---------------------|
-| pageNumber  | `1`              | default 1           |
-| pageSize    | `20`             | max 100             |
-| name        | `john`           | searches full name  |
-| country     | `United States`  | exact match         |
-| city        | `New York`       | partial match       |
-| isActive    | `true`           | `true` or `false`   |
-| sortBy      | `firstName`      | firstName, lastName, email, city, createdAt |
-| sortDir     | `desc`           | `asc` or `desc`     |
