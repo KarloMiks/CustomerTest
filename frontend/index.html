@@ -21,7 +21,6 @@
 
 <main>
 
-  <!-- ═══════════════ CUSTOMERS PAGE ═══════════════ -->
   <div id="page-customers">
     <div class="page-header">
       <div>
@@ -74,7 +73,6 @@
     <div class="pagination" id="pagination"></div>
   </div>
 
-  <!-- ═══════════════ STATS PAGE ═══════════════ -->
   <div id="page-stats" class="hidden">
     <div class="page-header">
       <h1>Stats Dashboard</h1>
@@ -89,7 +87,6 @@
 
 </main>
 
-<!-- ═══════════════ MODAL ═══════════════ -->
 <div class="backdrop hidden" id="modal-backdrop" onclick="closeModal()">
   <div class="modal" onclick="event.stopPropagation()">
     <div class="modal-head">
@@ -150,14 +147,12 @@
 <script type="module">
 const API = 'http://localhost:3000/api/customers';
 
-// ── State ─────────────────────────────────────────────────────
 let page = 1, pageSize = 20, totalPages = 0;
 let sortBy = 'id', sortDir = 'asc';
 let searchTimer = null;
 let editingId = null;
 const selected = new Set();
 
-// ── Page switching ────────────────────────────────────────────
 window.showPage = (name) => {
   document.getElementById('page-customers').classList.toggle('hidden', name !== 'customers');
   document.getElementById('page-stats').classList.toggle('hidden', name !== 'stats');
@@ -166,7 +161,6 @@ window.showPage = (name) => {
   if (name === 'stats') loadStats();
 };
 
-// ── Customers ─────────────────────────────────────────────────
 window.reload = () => { page = 1; loadCustomers(); };
 
 window.onSearch = () => {
@@ -311,7 +305,6 @@ window.bulkDeactivate = async () => {
   } else toast('Bulk deactivate failed.', 'err');
 };
 
-// ── Modal ─────────────────────────────────────────────────────
 window.openModal = async (id = null) => {
   editingId = id;
   clearForm();
@@ -394,7 +387,6 @@ function clearForm() {
     document.getElementById(`e-${id}`).classList.add('hidden'));
 }
 
-// ── Stats ─────────────────────────────────────────────────────
 window.loadStats = async () => {
   try {
     const r = await fetch(`${API}/stats`);
@@ -427,7 +419,6 @@ window.loadStats = async () => {
   } catch { toast('Failed to load stats.', 'err'); }
 };
 
-// ── Toast ─────────────────────────────────────────────────────
 let toastTimer;
 window.toast = (msg, type) => {
   const el = document.getElementById('toast');
@@ -437,12 +428,10 @@ window.toast = (msg, type) => {
   toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
 };
 
-// ── Utils ─────────────────────────────────────────────────────
 function esc(s) {
   return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 }
 
-// ── Boot ──────────────────────────────────────────────────────
 loadCustomers();
 </script>
 </body>
